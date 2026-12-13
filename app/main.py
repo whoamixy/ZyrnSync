@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
+import sys
 
 import uvicorn
 
@@ -23,6 +24,7 @@ def _logging() -> None:
 async def _worker_only() -> None:
     from .runtime import runtime
 
+    asyncio.get_running_loop().set_exception_handler(_loop_exception_handler)
     await runtime.start("worker")
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -32,13 +34,25 @@ async def _worker_only() -> None:
     await runtime.stop()
 
 
+def _excepthook(tp, val, tb) -> None:
+    logging.getLogger("main").critical("unhandled exception", exc_info=(tp, val, tb))
+
+
+def _loop_exception_handler(loop, ctx) -> None:
+    logging.getLogger("main").error("unhandled asyncio error: %s", ctx.get("message"),
+                                    exc_info=ctx.get("exception"))
+
+
 def main() -> None:
     _logging()
+    sys.excepthook = _excepthook
+    logging.getLogger("main").info("starting role=%s on %s:%s", settings.role, settings.host, settings.port)
     if settings.role == "worker":
         asyncio.run(_worker_only())
     else:
         uvicorn.run("app.web.api:app", host=settings.host, port=settings.port, proxy_headers=True,
-                    forwarded_allow_ips="*", log_level=settings.log_level.lower())
+                    forwarded_allow_ips="*", log_level=settings.log_level.lower(),
+                    timeout_graceful_shutdown=20)
 
 
 if __name__ == "__main__":
