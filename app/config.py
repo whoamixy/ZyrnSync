@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,7 +13,8 @@ class Settings(BaseSettings):
     # --- runtime -----------------------------------------------------------
     role: str = "all"  # all | web | worker
     host: str = "0.0.0.0"
-    port: int = 8080
+    # Railway injects PORT; APP_PORT / PORT both honoured, default 8080
+    port: int = Field(8080, validation_alias=AliasChoices("PORT", "APP_PORT"))
     log_level: str = "INFO"
     public_base_url: str = "http://localhost:8080"
 
@@ -73,6 +75,17 @@ class Settings(BaseSettings):
     operator_name: str = "The Operator"
     dmca_email: str = "dmca@example.com"
     privacy_email: str = "privacy@example.com"
+
+    @field_validator("database_url")
+    @classmethod
+    def _async_driver(cls, v: str) -> str:
+        """Railway hands out postgres:// or postgresql://; SQLAlchemy async needs +asyncpg."""
+        v = v.strip()
+        if v.startswith("postgres://"):
+            v = "postgresql://" + v[len("postgres://"):]
+        if v.startswith("postgresql://"):
+            v = "postgresql+asyncpg://" + v[len("postgresql://"):]
+        return v
 
     @property
     def admin_id_list(self) -> list[int]:
