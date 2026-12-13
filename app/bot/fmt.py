@@ -123,13 +123,13 @@ def results_text(heading: str, tracks: list, page: int, per_page: int = 8) -> st
     """'List' mode: one compact numbered line per track (kept short enough for a phone bubble)."""
     pages = max(1, -(-len(tracks) // per_page))
     page = max(0, min(page, pages - 1))
-    head = f"{ic('find')} <b>{esc(clip(heading, 48))}</b>" + (f"  <i>{page + 1}/{pages}</i>" if pages > 1 else "")
+    head = f"{ic('find')} <b>{esc(clip(heading, 48))}</b>\n<i>{len(tracks)} results · page {page + 1} / {pages}</i>"
     rows = []
     for i in range(page * per_page, min(len(tracks), (page + 1) * per_page)):
         t = tracks[i]
         dur = fmt_duration(t.duration)
         rows.append(f"{i + 1}. <b>{esc(clip(t.title, 34))}</b> · {esc(clip(t.artist, 22))}" + (f" · {dur}" if dur else ""))
-    return head + "\n\n" + "\n".join(rows) + "\n\nTap a number to download."
+    return head + "\n\n" + "\n".join(rows) + "\n\n👇 Tap a number to download."
 
 
 def collection_card(title: str, artist: str, total: int, note: str = "", blocked: int = 0,

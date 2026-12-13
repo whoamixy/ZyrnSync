@@ -11,6 +11,7 @@ from ..config import settings
 from ..db import session_scope
 from ..models import Job, User
 from ..providers.base import Track
+from ..redis_client import get_redis
 from . import queue
 from .users import consume_quota, is_premium, limits_for, refund_quota
 
@@ -70,7 +71,9 @@ async def cancel_job(bot: Bot, job_id: str, user_id: int | None = None) -> bool:
         if not job or job.status not in ("queued", "running") or (user_id and job.user_id != user_id):
             return False
         await queue.request_cancel(job_id)
-        if job.status == "queued" and await queue.remove_from_queue(job_id):
+        orphaned = job.status == "running" and not await get_redis().exists(f"run:{job_id}")  # no live worker
+        if (job.status == "queued" and await queue.remove_from_queue(job_id)) or orphaned:
+            await queue.remove_from_queue(job_id)
             job.status = "cancelled"
             await refund_quota(s, job.user_id, job.total)
             rep = ProgressReporter(bot, job.chat_id, job.id, job.progress_message_id)
