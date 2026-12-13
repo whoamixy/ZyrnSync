@@ -43,7 +43,7 @@ def test_results_list_is_compact():
     body = [ln for ln in txt.splitlines() if ln[:1].isdigit()]
     assert len(body) == 8 and body[0].startswith("9.")
     assert all(len(__import__("re").sub(r"<[^>]+>", "", ln)) <= 70 for ln in body)
-    assert "2/3" in txt
+    assert "2 / 3" in txt
 
 
 def test_clip_duration_size_and_fit():

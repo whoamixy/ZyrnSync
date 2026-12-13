@@ -48,4 +48,4 @@ def test_handlers_register_every_prefix_the_keyboards_emit():
     for pref in set(re.findall(r'callback_data=f?"([a-z]+):', kbs)):
         assert f'startswith("{pref}:")' in hs, f"no handler for callback prefix {pref}:"
     for exact in set(re.findall(r'callback_data="([a-z]+)"', kbs)):
-        assert f'F.data == "{exact}"' in hs, f"no handler for {exact}"
+        assert f'F.data == "{exact}"' in hs or f'"{exact}": screen_' in hs, f"no handler for {exact}"
