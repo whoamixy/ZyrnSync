@@ -1,0 +1,77 @@
+services:
+  app:                      # FastAPI + bot + worker pool (ROLE=all)
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis: { condition: service_healthy }
+    volumes:
+      - appdata:/srv/data
+      - ./library:/srv/library:ro
+      - tmpwork:/tmp/musicbot
+    expose: ["8080"]
+
+  worker:                   # optional extra headless workers: docker compose --profile scale up --scale worker=3
+    build: .
+    profiles: ["scale"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ROLE: worker
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis: { condition: service_healthy }
+    volumes:
+      - appdata:/srv/data
+      - ./library:/srv/library:ro
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  caddy:                    # reverse proxy with automatic HTTPS (Let's Encrypt)
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on: [app]
+
+  postgres:                 # optional: docker compose --profile postgres up  (then set DATABASE_URL)
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment: { POSTGRES_USER: bot, POSTGRES_PASSWORD: bot, POSTGRES_DB: bot }
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  telegram-bot-api:         # optional Local Bot API (2 GB uploads): --profile local-api, LOCAL_BOT_API_URL=http://telegram-bot-api:8081
+    image: aiogram/telegram-bot-api:latest
+    profiles: ["local-api"]
+    restart: unless-stopped
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
+      TELEGRAM_LOCAL: "1"
+    volumes: [botapidata:/var/lib/telegram-bot-api]
+
+volumes:
+  appdata:
+  tmpwork:
+  redisdata:
+  caddydata:
+  caddyconfig:
+  pgdata:
+  botapidata:
