@@ -73,6 +73,15 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(rc, "_redis", fr)
     monkeypatch.setattr(handlers.queue, "rate_limit", lambda uid, ms=700: asyncio.sleep(0, True))
     _run(init_db())
+
+    async def _reset():  # the SQLite file persists between tests/runs: start from a clean user table
+        from sqlalchemy import delete
+
+        from app.db import session_scope
+        from app.models import User
+        async with session_scope() as s_:
+            await s_.execute(delete(User))
+    _run(_reset())
     session = FakeSession()
     return build_dispatcher(), Bot("1:x", session=session), session
 
