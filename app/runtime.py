@@ -6,6 +6,7 @@ import logging
 import os
 
 from aiogram import Bot, Dispatcher
+from aiogram.types import BotCommand
 
 from .bot.factory import ALLOWED_UPDATES, build_bot, build_dispatcher
 from .config import settings
@@ -18,6 +19,19 @@ from .worker.broadcast import resume_broadcasts
 from .worker.worker import recovery_loop, worker_loop
 
 log = logging.getLogger("runtime")
+
+COMMANDS = [
+    BotCommand(command="start", description="Launch Bot & Welcome"),
+    BotCommand(command="s", description="Search music"),
+    BotCommand(command="help", description="How to use the bot"),
+    BotCommand(command="settings", description="Manage settings"),
+    BotCommand(command="quality", description="Choose audio quality"),
+    BotCommand(command="cancel", description="Cancel active downloads"),
+    BotCommand(command="premium", description="Premium access & features"),
+    BotCommand(command="donate", description="Support the bot"),
+    BotCommand(command="privacy", description="Privacy policy"),
+    BotCommand(command="dmca", description="DMCA & copyright info"),
+]
 
 
 class Runtime:
@@ -36,6 +50,10 @@ class Runtime:
         if settings.bot_token and role in ("all", "web"):
             me = await self.bot.get_me()  # fails the deploy on an invalid token instead of a silent dead bot
             log.info("bot authorised as @%s", me.username)
+            try:
+                await self.bot.set_my_commands(COMMANDS)
+            except Exception:  # noqa: BLE001
+                log.exception("set_my_commands failed (non-fatal)")
         if role in ("all", "worker"):
             for i in range(settings.worker_concurrency):
                 self.tasks.append(asyncio.create_task(worker_loop(i, self.bot, self.uploader, sources)))

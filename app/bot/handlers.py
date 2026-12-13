@@ -7,7 +7,7 @@ import logging
 
 from aiogram import BaseMiddleware, F, Router
 from aiogram.exceptions import TelegramAPIError
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import (CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, Message,
                            PreCheckoutQuery)
 from sqlalchemy import select
@@ -209,7 +209,45 @@ LOOKUP_TIMEOUT = 45  # whole lookup (link resolve + metadata matching) never han
 
 @router.message(F.text & ~F.text.startswith("/"))
 async def on_text(m: Message, user: User):
-    text = m.text.strip()
+    await _lookup(m, user, m.text.strip())
+
+
+@router.message(Command("s"))
+async def cmd_search(m: Message, user: User, command: CommandObject):
+    text = (command.args or "").strip()
+    if not text:
+        return await m.answer("Usage: <code>/s song or artist</code> (or just send a link / song name).")
+    await _lookup(m, user, text)
+
+
+@router.message(Command("help"))
+async def cmd_help(m: Message):
+    await m.answer(
+        f"<b>How to use {html.escape(BRAND)}</b>\n"
+        "1. Type a song name, or use <code>/s name</code>, or paste a track / album / playlist / artist link.\n"
+        "2. Tap a result to download it. Albums and playlists show a card first.\n"
+        "3. /quality picks the audio quality, /settings opens the Mini App.\n"
+        "4. /cancel stops active downloads.\n\n"
+        "/premium · /donate · /privacy · /dmca")
+
+
+@router.message(Command("settings"))
+async def cmd_settings(m: Message, user: User):
+    if settings.public_base_url.startswith("https://"):
+        return await m.answer("<b>Settings</b>\nOpen the Mini App to manage quality, delivery, captions and sources.",
+                              reply_markup=InlineKeyboardMarkup(inline_keyboard=[[kb.webapp_button()]]))
+    await m.answer("<b>Audio quality</b>", reply_markup=kb.quality_kb(user))
+
+
+@router.message(Command("donate"))
+async def cmd_donate(m: Message):
+    contact = (f"@{settings.support_telegram.lstrip('@')}" if settings.support_telegram
+               else settings.support_email or "the operator")
+    await m.answer(f"Thanks for wanting to support {html.escape(BRAND)}!\nTo donate, contact {html.escape(contact)}. "
+                   "Or get /premium with Telegram Stars, which also funds the bot.")
+
+
+async def _lookup(m: Message, user: User, text: str) -> None:
     urls = sources.extract_urls(text)
     wait = await m.answer(f"{fmt.ic('find')} Looking that up…")
     try:
