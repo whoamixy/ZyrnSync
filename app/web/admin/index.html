@@ -1,1 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B0B0D">
+<meta name="robots" content="noindex,nofollow">
+<title>ZyrnSync Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/app/app.css">
+</head>
+<body>
+<div id="root"></div>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="User details" aria-hidden="true"></aside>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-hidden="true"></div>
+<div id="toast" aria-live="polite" role="status"></div>
+<input type="file" id="file" accept="application/json,.json" class="hide">
+<script src="/app/app.js"></script>
+<script>
+(()=>{'use strict';
+const {esc,Cfg}=window.TMA,qs=new URLSearchParams(location.search),demo=qs.has('demo');
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const TK='tma.admin.token',PAGE=25;
+const A={token:sessionStorage.getItem(TK)||'',tab:'overview',stats:null,users:null,more:false,q:'',flt:'all',sel:null,bcs:null,cfg:Cfg.getSync(),dirty:false,busy:{},poll:null};
+const P={chart:'M4 20V10M10 20V4M16 20v-7M22 20H2',x:'M18 6 6 18M6 6l12 12',refresh:'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',chevR:'m9 6 6 6-6 6',down:'M12 4v12M7 11l5 5 5-5M5 20h14',up:'M12 16V4M7 9l5-5 5 5M5 20h14',check:'m5 12 5 5 9-10',search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',out:'M9 4H4v16h5M16 8l4 4-4 4M20 12H9'};
+const I=(n,s=20)=>`<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const hap=t=>{try{const h=Telegram.WebApp.HapticFeedback;t==='select'?h.selectionChanged():['success','error','warning'].includes(t)?h.notificationOccurred(t):h.impactOccurred('light')}catch{}};
+let tT;function toast(t,k){clearTimeout(tT);$('#toast').innerHTML=`<div class="toast ${k==='err'?'err':''}"><span class="k">${I(k==='err'?'x':'check',13)}</span><span>${esc(t)}</span></div>`;tT=setTimeout(()=>$('#toast').innerHTML='',3200)}
+const bdg=(k,t)=>`<span class="bdg ${k}">${esc(t)}</span>`;
+const brandName=()=>(A.cfg.brand.name+' '+A.cfg.brand.suffix).trim();
 
+/* ---------- API: shapes mirror app/web/api.py exactly ---------- */
+class AuthErr extends Error{}
+const ACTIONS=['ban','unban','grant_premium','revoke_premium'];
+const DU=Array.from({length:60},(_,i)=>({id:6362499183-i*7919,username:i%3?'user'+i:null,name:['Alex','Mira','Jonas','Dana','Kofi','Lena','Ravi','Sofia'][i%8],banned:i===5,premium:i%4===0,premium_until:i%4===0?'2027-02-01T00:00:00':null,created_at:'2026-11-0'+(1+i%9)+'T10:00:00',last_seen:'2026-12-1'+(i%3)+'T09:30:00',used_today:(i*3)%11,quality:['low','high','lossless','hifi'][i%4]}));
+const DB=[{id:2,status:'done',sent:58,failed:2,text:'Hi-Res FLAC is now available on Jamendo.',created_at:'2026-12-10T12:00:00'}];
+async function demoApi(path,opt){await sleep(240);const m=opt.method||'GET',u=new URL(path,location.origin);
+  const bad=(msg,code=422)=>{const e=Error(msg);e.status=code;throw e};
+  if(u.pathname==='/api/admin/stats')return{total_users:DU.length,new_24h:7,active_24h:21,premium_users:DU.filter(x=>x.premium).length,banned_users:DU.filter(x=>x.banned).length,cached_files:312,active_jobs:2,queue_length:1};
+  if(u.pathname==='/api/admin/users'&&m==='GET'){const q=(u.searchParams.get('q')||'').trim().replace(/^@/,''),off=+u.searchParams.get('offset')||0,lim=+u.searchParams.get('limit')||25;
+    return{users:DU.filter(x=>!q||(/^\d+$/.test(q)?String(x.id)===q:(x.username||'').toLowerCase().includes(q.toLowerCase()))).slice(off,off+lim)}}
+  const mm=u.pathname.match(/^\/api\/admin\/users\/(\d+)$/);
+  if(mm&&m==='POST'){const b=JSON.parse(opt.body||'{}'),x=DU.find(r=>String(r.id)===mm[1]);if(!x)bad('user not found',404);
+    if(!ACTIONS.includes(b.action))bad('action must be one of '+ACTIONS.join(', '));
+    const days=b.days===undefined?30:b.days;if(!Number.isInteger(days)||days<1||days>3650)bad('days must be between 1 and 3650');
+    if(b.action==='ban')x.banned=true;else if(b.action==='unban')x.banned=false;
+    else if(b.action==='grant_premium'){x.premium=true;const base=x.premium_until?new Date(x.premium_until):new Date();x.premium_until=new Date(Math.max(base,Date.now())+days*864e5).toISOString().slice(0,19)}
+    else{x.premium=false;x.premium_until=null}return{...x}}
+  if(u.pathname==='/api/admin/broadcast'&&m==='GET')return{broadcasts:DB.slice().reverse().slice(0,10)};
+  if(u.pathname==='/api/admin/broadcast'&&m==='POST'){const b=JSON.parse(opt.body||'{}');if(typeof b.text!=='string'||b.text.length<1||b.text.length>4000)bad('text must be 1-4000 characters');
+    const id=DB.length+2;DB.push({id,status:'running',sent:0,failed:0,text:b.text.slice(0,80),created_at:new Date().toISOString().slice(0,19)});
+    setTimeout(()=>{const r=DB.find(x=>x.id===id);r.status='done';r.sent=DU.length},2500);return{id,status:'running'}}
+  bad('not found',404)}
+async function api(path,opt={}){
+  if(demo)return demoApi(path,opt);
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);
+  try{const r=await fetch(path,{...opt,signal:c.signal,headers:{'Content-Type':'application/json','X-Admin-Token':A.token,...opt.headers}});
+    if(r.status===401)throw new AuthErr('That token was not accepted.');
+    if(!r.ok){let m='';try{const j=await r.json();m=typeof j.detail==='string'?j.detail:Array.isArray(j.detail)?j.detail.map(d=>(d.loc||[]).slice(1).join('.')+': '+d.msg).join('; '):''}catch{}throw Error(m||'The server returned '+r.status+'.')}
+    return await r.json()}
+  catch(e){if(e instanceof AuthErr)throw e;throw Error(e.name==='AbortError'?'The request timed out.':e.message||'Network error.')}
+  finally{clearTimeout(t)}}
+async function guard(key,fn){if(A.busy[key])return;A.busy[key]=1;paintBusy();try{return await fn()}catch(e){if(e instanceof AuthErr){signOut(e.message);return}hap('error');toast(e.message,'err')}finally{delete A.busy[key];paintBusy()}}
+const paintBusy=()=>$$('[data-busy]').forEach(b=>{const on=!!A.busy[b.dataset.busy];b.toggleAttribute('aria-busy',on);b.disabled=on});
+
+/* ---------- gate ---------- */
+function gate(msg=''){clearInterval(A.poll);$('#root').innerHTML=`<div class="gate"><div class="card p"><div class="lg" style="margin-bottom:18px">${esc((brandName()[0]||'Z').toUpperCase())}</div>
+<h1 style="margin:0;font:700 28px var(--disp);letter-spacing:-.02em">Admin sign-in</h1><p style="margin:8px 0 20px;color:var(--mute)">Enter your admin token to manage ${esc(brandName())} users, broadcasts and branding.</p>
+<label class="fld"><span>Admin token</span><div class="inp ${msg?'bad':''}"><input id="tok" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="ADMIN_TOKEN"></div>${msg?`<p class="err" role="alert">${esc(msg)}</p>`:''}</label>
+<button type="button" class="btn" id="go" data-busy="login">Sign in</button>${demo?'<p style="margin:14px 0 0;font-size:14px;color:var(--mute)">Demo mode: any token works.</p>':''}</div></div>`;
+  const go=()=>{const v=$('#tok').value.trim();if(!v&&!demo)return gate('Enter the token first.');A.token=v;guard('login',async()=>{A.stats=await api('/api/admin/stats');sessionStorage.setItem(TK,v);hap('success');shell()})};
+  $('#go').onclick=go;$('#tok').onkeydown=e=>e.key==='Enter'&&go();$('#tok').focus()}
+function signOut(m){sessionStorage.removeItem(TK);A.token='';A.stats=A.users=null;closeAll();gate(m||'')}
+
+/* ---------- shell ---------- */
+const TABS=[['overview','Overview'],['users','Users'],['broadcast','Broadcast'],['settings','Branding']];
+function shell(){
+  $('#root').innerHTML=`<div class="adm"><header class="ah"><div class="lg">${esc((brandName()[0]||'Z').toUpperCase())}</div><b>${esc(brandName())}</b>${bdg('premium','ADMIN')}<span class="sp"></span><button type="button" class="btn sm gh" id="so" aria-label="Sign out">${I('out',18)}Sign out</button></header>
+<nav class="seg" id="nav" role="tablist" style="--n:4;margin-bottom:22px">${TABS.map(t=>`<button type="button" role="tab" data-tab="${t[0]}" aria-selected="false">${t[1]}</button>`).join('')}</nav><main id="main"></main></div>`;
+  $('#so').onclick=()=>signOut();$('#nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b&&b.dataset.tab!==A.tab){hap('select');go(b.dataset.tab)}};go(A.tab)}
+function go(t){clearInterval(A.poll);A.tab=t;const i=TABS.findIndex(x=>x[0]===t);$('#nav').style.setProperty('--k',i);$$('#nav button').forEach((b,j)=>b.setAttribute('aria-selected',j===i));
+  ({overview:vOverview,users:vUsers,broadcast:vBroadcast,settings:vSettings})[t]()}
+
+/* ---------- overview ---------- */
+const LBL={total_users:'Total users',new_24h:'New (24h)',active_24h:'Active (24h)',premium_users:'Premium',banned_users:'Banned',cached_files:'Cached files',active_jobs:'Active jobs',queue_length:'Queue length'};
+const human=k=>LBL[k]||(k.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase()));
+function vOverview(){const m=$('#main');
+  const draw=()=>{const f=A.stats?Object.entries(A.stats).filter(([,v])=>['number','string','boolean'].includes(typeof v)):[];
+    m.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"><div class="sub2">Live stats</div><button type="button" class="btn sm gh" data-busy="stats" id="rf">${I('refresh',16)}Refresh</button></div>
+    ${f.length?`<div class="stats">${f.map((x,i)=>`<div class="stat" style="animation-delay:${i*40}ms"><b>${typeof x[1]==='number'?esc(x[1].toLocaleString()):esc(String(x[1]))}</b><span>${esc(human(x[0]))}</span></div>`).join('')}</div>`:`<div class="empty"><b>No stats yet</b>The server returned an empty response.</div>`}`;
+    $('#rf').onclick=load;paintBusy()};
+  const load=()=>guard('stats',async()=>{A.stats=await api('/api/admin/stats');draw()});
+  draw();load();A.poll=setInterval(()=>{if(!document.hidden&&A.tab==='overview'&&!A.busy.stats)load()},10000)}
+
+/* ---------- users (server-side search + paging) ---------- */
+const isBan=u=>!!u.banned,isPrem=u=>!!u.premium,uname=u=>u.name||u.username||'User '+u.id;
+let qT;
+function vUsers(){const m=$('#main');
+  m.innerHTML=`<div class="two" style="align-items:end"><label class="fld"><span>Search</span><div class="inp">${I('search',18)}<input id="uq" type="search" placeholder="Telegram ID or @username" value="${esc(A.q)}" autocomplete="off" autocapitalize="off"></div></label>
+  <div class="fld"><div class="chips" style="margin:0 0 14px" id="uf">${[['all','All'],['premium','Premium'],['banned','Banned']].map(f=>`<button type="button" class="chip" data-f="${f[0]}" aria-pressed="${A.flt===f[0]}">${f[1]}</button>`).join('')}<button type="button" class="chip" id="ur" data-busy="users">${I('refresh',14)} Reload</button></div></div></div><div class="card" id="ul" style="min-height:80px"></div>`;
+  $('#uq').oninput=e=>{A.q=e.target.value;clearTimeout(qT);qT=setTimeout(()=>loadUsers(true),300)};
+  $('#uf').onclick=e=>{const b=e.target.closest('[data-f]');if(b){A.flt=b.dataset.f;$$('#uf [data-f]').forEach(x=>x.setAttribute('aria-pressed',x===b));hap('select');list()}};
+  $('#ur').onclick=()=>loadUsers(true);
+  $('#ul').onclick=e=>{const b=e.target.closest('[data-u]');if(b){hap('light');openUser(b.dataset.u)}if(e.target.closest('#more'))loadUsers(false)};
+  list();if(!A.users)loadUsers(true)}
+const loadUsers=reset=>guard('users',async()=>{const off=reset?0:(A.users||[]).length,
+  d=await api('/api/admin/users?'+new URLSearchParams({q:A.q.trim(),limit:PAGE,offset:off}));const rows=Array.isArray(d.users)?d.users:[];
+  A.users=reset?rows:(A.users||[]).concat(rows);A.more=rows.length===PAGE;list()});
+function list(){const el=$('#ul');if(!el)return;
+  if(!A.users){el.innerHTML=Array.from({length:5},()=>'<div class="ur"><div class="skel" style="width:42px;height:42px;border-radius:50%"></div><div class="skel" style="flex:1;height:34px;border-radius:10px"></div></div>').join('');return}
+  const f=A.users.filter(u=>A.flt==='all'||(A.flt==='premium'?isPrem(u):isBan(u)));
+  el.innerHTML=(f.length?f.map(u=>`<button type="button" class="ur pr" data-u="${esc(u.id)}"><div class="av">${esc((uname(u)[0]||'U').toUpperCase())}</div><span class="rl">${esc(uname(u))}<small>ID ${esc(u.id)}${u.username?' · @'+esc(u.username):''}</small></span>${isBan(u)?bdg('bad','BANNED'):''}${isPrem(u)?bdg('premium','PREMIUM'):''}<span style="color:var(--mute)">${I('chevR')}</span></button>`).join(''):`<div class="empty"><b>No users match</b>Try a different ID or username, or clear the filter.</div>`)
+   +(A.more?`<button type="button" class="ur pr" id="more" style="justify-content:center;color:var(--blue)">Load more</button>`:'')}
+const day=s=>s?esc(String(s).slice(0,10)):'–';
+function openUser(id){const u=(A.users||[]).find(x=>String(x.id)===id);if(!u)return;A.sel=id;
+  const d=$('#drawer');d.innerHTML=`<div style="display:flex;align-items:center;gap:12px;margin-bottom:22px"><div class="av" style="width:56px;height:56px">${esc((uname(u)[0]||'U').toUpperCase())}</div><div style="flex:1;min-width:0"><div style="font:700 22px var(--disp);overflow:hidden;text-overflow:ellipsis">${esc(uname(u))}</div><div class="mono" style="font-size:13px;color:var(--mute)">ID ${esc(u.id)}${u.username?' · @'+esc(u.username):''}</div></div><button type="button" class="ic" id="dx" aria-label="Close">${I('x',22)}</button></div>
+  <div class="card">${[['Plan',isPrem(u)?'Premium until '+day(u.premium_until):'Free'],['Status',isBan(u)?'Banned':'Active'],['Used today',u.used_today??0],['Quality',u.quality||'–'],['Joined',day(u.created_at)],['Last seen',day(u.last_seen)]].map(r=>`<div class="row" style="min-height:48px;padding:10px 16px"><span class="rl" style="font-size:15px;color:var(--mute)">${r[0]}</span><span class="rv" style="color:var(--ink)">${esc(r[1])}</span></div>`).join('')}</div>
+  <div class="lbl">Premium</div><div class="card p" style="padding:16px"><label class="fld" style="margin-bottom:10px"><span>Days to grant</span><div class="inp"><input id="dd" type="number" inputmode="numeric" min="1" max="3650" value="30"></div></label><p class="err hide" id="de" role="alert">Enter a whole number of days from 1 to 3650.</p>
+  <div class="chips" style="margin:0 0 12px">${[7,30,90,365].map(n=>`<button type="button" class="chip" data-d="${n}">${n}d</button>`).join('')}</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button type="button" class="btn" id="gp" data-busy="act">Grant</button><button type="button" class="btn dg" id="rp" data-busy="act" ${isPrem(u)?'':'disabled'}>Revoke</button></div></div>
+  <div class="lbl">Access</div><button type="button" class="btn ${isBan(u)?'gh':'dg'}" id="bn" data-busy="act">${isBan(u)?'Unban user':'Ban user'}</button>`;
+  $('#dx').onclick=closeAll;
+  d.onclick=e=>{const c=e.target.closest('[data-d]');if(c){hap('select');$('#dd').value=c.dataset.d}};
+  const act=(action,extra)=>guard('act',async()=>{const body={action,...extra};
+    const r=await api('/api/admin/users/'+encodeURIComponent(u.id),{method:'POST',body:JSON.stringify(body)});
+    Object.assign(u,r);hap('success');toast({ban:'User banned',unban:'User unbanned',grant_premium:'Premium granted',revoke_premium:'Premium revoked'}[action]);openUser(id);list();if(A.stats)A.stats=null});
+  $('#gp').onclick=()=>{const n=+$('#dd').value,ok=Number.isInteger(n)&&n>=1&&n<=3650;$('#de').classList.toggle('hide',ok);if(ok)act('grant_premium',{days:n});else hap('error')};
+  $('#rp').onclick=()=>confirmModal('Revoke Premium?','The user returns to the free plan immediately.','Revoke',()=>act('revoke_premium'),true);
+  $('#bn').onclick=()=>isBan(u)?act('unban'):confirmModal('Ban this user?','They lose access to the bot and the mini app until you unban them.','Ban',()=>act('ban'),true);
+  if(A.top!=='drawer')open('drawer')}
+
+/* ---------- broadcast ---------- */
+const OKTAGS='b|i|u|s|code|pre|a|strong|em';
+function preview(t){let h=esc(t);for(const g of OKTAGS.split('|'))h=h.replace(new RegExp('&lt;(/?)'+g+'&gt;','gi'),'<$1'+g+'>');
+  return h.replace(/&lt;a href=&quot;(https?:\/\/[^"&<>\s]+)&quot;&gt;/gi,(m,u)=>'<a href="'+u+'" target="_blank" rel="noopener noreferrer">')}
+const badTags=t=>[...new Set((t.match(/<\/?([a-zA-Z][\w-]*)/g)||[]).map(x=>x.replace(/<\/?/,'').toLowerCase()).filter(x=>!OKTAGS.split('|').includes(x)))];
+function vBroadcast(){const m=$('#main'),MAX=4000;let prem=false;
+  m.innerHTML=`<div class="two"><div><div class="card p"><label class="fld" style="margin:0"><span>Message</span><div class="inp"><textarea id="bt" rows="7" maxlength="${MAX}" placeholder="Write the message users will receive in the bot chat." style="min-height:160px"></textarea></div></label>
+  <div style="display:flex;justify-content:space-between;margin:10px 2px 6px;font:400 13px var(--mono);color:var(--mute)"><span>HTML: b, i, u, s, code, a</span><span id="bc">0 / ${MAX}</span></div><p class="err hide" id="bw" role="alert"></p>
+  <div class="row" style="padding:12px 0"><span class="rl" style="font-size:16px">Premium users only</span><button type="button" class="tgl" role="switch" aria-checked="false" id="bp" aria-label="Premium users only"><i></i></button></div>
+  <button type="button" class="btn" id="bs" data-busy="bc" disabled>Review and send</button></div></div>
+  <div><div class="sub2" style="margin:0 4px 12px">Preview</div><div class="card p" style="background:#222d3c;border:0"><div class="bub" id="bpv" style="color:rgba(255,255,255,.5)">Your message will appear here.</div></div>
+  <div class="sub2" style="margin:24px 4px 12px">Recent broadcasts</div><div class="card" id="bl"><div class="skel" style="height:64px;border-radius:0"></div></div></div></div>`;
+  const t=$('#bt'),upd=()=>{const v=t.value.trim(),bt=badTags(t.value);$('#bc').textContent=t.value.length+' / '+MAX;$('#bs').disabled=!v||!!bt.length;const w=$('#bw');w.classList.toggle('hide',!bt.length);w.textContent=bt.length?'Telegram only accepts b, i, u, s, code, pre and a tags. Remove: '+bt.join(', '):'';
+    const p=$('#bpv');if(v){p.innerHTML=preview(t.value);p.style.color=''}else{p.textContent='Your message will appear here.';p.style.color='rgba(255,255,255,.5)'}};
+  t.oninput=upd;
+  $('#bp').onclick=e=>{prem=!prem;hap('select');e.currentTarget.setAttribute('aria-checked',prem)};
+  $('#bs').onclick=()=>confirmModal(prem?'Send to Premium users?':'Send to all users?','This message goes to '+(prem?'every active Premium user':'every user who is not banned')+' and can’t be recalled.','Send broadcast',()=>guard('bc',async()=>{
+    const v=t.value.trim();if(!v)return;await api('/api/admin/broadcast',{method:'POST',body:JSON.stringify({text:v,premium_only:prem})});
+    hap('success');toast('Broadcast started');t.value='';upd();status()}));
+  const status=()=>guard('bcs',async()=>{const d=await api('/api/admin/broadcast');A.bcs=d.broadcasts||[];
+    $('#bl').innerHTML=A.bcs.length?A.bcs.map(b=>`<div class="ur" style="align-items:flex-start"><span class="rl" style="font-size:15px;min-width:0"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.text)}</span><small>#${esc(b.id)} · ${esc(b.sent)} sent · ${esc(b.failed)} failed</small></span>${b.status==='running'?bdg('premium','RUNNING'):b.status==='done'?bdg('ok','DONE'):bdg('bad',String(b.status).toUpperCase())}</div>`).join(''):'<div class="empty"><b>No broadcasts yet</b>Messages you send appear here.</div>'});
+  status();A.poll=setInterval(()=>{if(!document.hidden&&A.tab==='broadcast'&&(A.bcs||[]).some(b=>b.status==='running'))status()},4000)}
+
+/* ---------- branding / contact (localStorage tma.config.v1, JSON export/import) ---------- */
+const FIELDS=[['Brand',[['brand.name','Brand name','ZyrnSync'],['brand.suffix','Title suffix (optional)',''],['brand.subtitle','Subtitle','mini app'],['operator','Operator or company name','Your company or your name']]],
+ ['Contact',[['gmail','Support Gmail','support@gmail.com','email'],['support_email','Support email (optional)','help@example.com','email'],['handles.telegram','Support Telegram handle','your_support','handle'],['handles.donate','Donation handle','your_donate','handle'],['handles.bot','Bot username','your_bot','handle']]],
+ ['Legal',[['dmca_email','DMCA email','dmca@example.com','email'],['privacy_email','Privacy email','privacy@example.com','email']]]];
+const gp=(o,p)=>p.split('.').reduce((a,k)=>a&&a[k],o),sp=(o,p,v)=>{const k=p.split('.');let a=o;k.slice(0,-1).forEach(x=>a=a[x]);a[k.pop()]=v};
+const bad=(t,v)=>!v?'':t==='email'?(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)?'':'Enter a valid email address.'):t==='handle'?(/^@?[A-Za-z0-9_]{3,32}$/.test(v)?'':'Use 3–32 letters, numbers or underscores.'):'';
+function vSettings(){const m=$('#main');
+  m.innerHTML=`<div class="two"><div>${FIELDS.map(g=>`<div class="lbl ${g===FIELDS[0]?'f':''}">${g[0]}</div><div class="card p" style="padding:18px 16px 4px">${g[1].map(f=>`<label class="fld"><span>${f[1]}</span><div class="inp" data-w="${f[0]}"><input data-p="${f[0]}" data-ty="${f[3]||''}" value="${esc(gp(A.cfg,f[0])||'')}" placeholder="${esc(f[2])}" autocomplete="off" autocapitalize="off" spellcheck="false" ${f[3]==='email'?'inputmode="email"':''}></div><p class="err hide" data-e="${f[0]}" role="alert"></p></label>`).join('')}</div>`).join('')}
+  <p style="margin:12px 4px 0;font-size:14px;line-height:1.5;color:var(--mute)">Empty fields fall back to the server’s <span class="mono">/api/public-config</span> (<span id="pcs">checking…</span>).</p></div>
+  <div><div class="lbl f">Live preview</div><div class="card" id="pvw"></div>
+  <div class="lbl">Backup</div><div class="card p" style="padding:16px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button type="button" class="btn gh" id="ex">${I('down',18)}Export JSON</button><button type="button" class="btn gh" id="im">${I('up',18)}Import JSON</button></div><button type="button" class="btn dg" id="rs" style="margin-top:10px">Reset to defaults</button></div>
+  <div style="margin-top:20px"><button type="button" class="btn" id="sv" disabled>Save changes</button></div>
+  <p style="margin:12px 4px 0;font-size:14px;line-height:1.5;color:var(--mute)">Saved in this browser (<span class="mono">tma.config.v1</span>) and applied to the mini app and legal pages on this origin instantly. Export a copy to move it to another device.</p></div></div>`;
+  const prev=()=>{const c=A.cfg,rows=[['Support Telegram',c.handles.telegram&&'@'+c.handles.telegram.replace(/^@/,'')],['Support Gmail',c.gmail||c.support_email],['DMCA',c.dmca_email],['Privacy',c.privacy_email],['Operator',c.operator]].filter(r=>r[1]);
+    $('#pvw').innerHTML=`<div style="padding:16px;background:var(--head)"><b style="font-size:18px">${esc(brandName())}</b><div class="mono" style="font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.45)">${esc(c.brand.subtitle)}</div></div>${rows.map(r=>`<div class="row" style="min-height:48px;padding:10px 16px"><span class="rl" style="font-size:15px;color:var(--mute)">${r[0]}</span><span class="rv" style="font-family:var(--sans);font-size:15px;color:var(--ink)">${esc(r[1])}</span></div>`).join('')||'<div class="row"><span class="rl" style="color:var(--mute);font-size:15px">Contact details appear here.</span></div>'}`};
+  Cfg.pub().then(p=>{const s=$('#pcs');if(!s)return;const f=['operator','dmca_email','privacy_email'].filter(k=>p[k]);s.textContent=demo?'not used in demo':f.length?f.length+' values available':'unreachable or empty';
+    f.forEach(k=>{const i=$(`[data-p="${k}"]`);if(i&&!i.value)i.placeholder=p[k]})});
+  const check=()=>{let ok=true;$$('[data-p]',m).forEach(i=>{const e=bad(i.dataset.ty,i.value.trim()),w=$(`[data-w="${i.dataset.p}"]`,m),p=$(`[data-e="${i.dataset.p}"]`,m);w.classList.toggle('bad',!!e);p.classList.toggle('hide',!e);p.textContent=e;if(e)ok=false});return ok};
+  const mark=()=>{A.dirty=true;$('#sv').disabled=false};
+  m.oninput=e=>{const i=e.target.closest('[data-p]');if(!i)return;sp(A.cfg,i.dataset.p,i.value.trim());mark();check();prev()};
+  $('#sv').onclick=()=>{if(!check()){hap('error');return toast('Fix the highlighted fields first.','err')}
+    $$('[data-p]',m).forEach(i=>{if(i.dataset.ty==='handle')sp(A.cfg,i.dataset.p,i.value.trim().replace(/^@/,''))});
+    if(!A.cfg.brand.name.trim())A.cfg.brand.name=Cfg.DEF.brand.name;
+    try{Cfg.save(A.cfg);A.cfg=Cfg.getSync();A.dirty=false;$('#sv').disabled=true;hap('success');toast('Saved. The mini app now uses these details.');prev();const h=$('.ah b');h&&(h.textContent=brandName())}catch{hap('error');toast('Your browser blocked local storage, so nothing was saved.','err')}};
+  $('#ex').onclick=()=>{const u=URL.createObjectURL(new Blob([Cfg.export()],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='zyrnsync-config.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500);hap('success');toast('Config exported')};
+  $('#im').onclick=()=>$('#file').click();
+  $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>256*1024)return toast('That file is too large for a config export.','err');
+    try{Cfg.import(await f.text());A.cfg=Cfg.getSync();A.dirty=false;hap('success');toast('Config imported');vSettings()}catch(x){hap('error');toast(x.message,'err')}};
+  $('#rs').onclick=()=>confirmModal('Reset all branding and contact details?','Every field returns to its default. Your exported backups are not affected.','Reset',()=>{Cfg.clear();A.cfg=Cfg.getSync();hap('success');toast('Defaults restored');vSettings()},true);
+  prev()}
+
+/* ---------- overlays ---------- */
+function open(w){$('#scrim').dataset.open=true;const el=$('#'+w);el.dataset.open=true;el.setAttribute('aria-hidden','false');A.top=w}
+function closeAll(){['drawer','modal','scrim'].forEach(i=>{const e=$('#'+i);delete e.dataset.open;e.setAttribute('aria-hidden','true')});A.top=null}
+function confirmModal(h,p,label,fn,danger){const m=$('#modal');m.innerHTML=`<h3>${esc(h)}</h3><p>${esc(p)}</p><div class="acts"><button type="button" class="btn gh" id="mc">Cancel</button><button type="button" class="btn ${danger?'dg':''}" id="mo">${esc(label)}</button></div>`;
+  const wasDrawer=A.top==='drawer';$('#mc').onclick=()=>{$('#modal').removeAttribute('data-open');$('#modal').setAttribute('aria-hidden','true');if(!wasDrawer)closeAll()};
+  $('#mo').onclick=()=>{$('#modal').removeAttribute('data-open');$('#modal').setAttribute('aria-hidden','true');if(!wasDrawer)closeAll();fn()};
+  $('#scrim').dataset.open=true;m.dataset.open=true;m.setAttribute('aria-hidden','false');$('#mc').focus()}
+$('#scrim').onclick=()=>{if($('#modal').dataset.open){$('#modal').removeAttribute('data-open');$('#modal').setAttribute('aria-hidden','true');if(A.top!=='drawer')closeAll()}else closeAll()};
+document.addEventListener('keydown',e=>e.key==='Escape'&&($('#scrim').dataset.open)&&$('#scrim').click());
+document.addEventListener('click',e=>{if(e.target.closest('button'))hap('light')},true);
+addEventListener('beforeunload',e=>{if(A.dirty){e.preventDefault();e.returnValue=''}});
+
+A.token||demo?(demo?(A.token='demo',shell()):guard('boot',async()=>{A.stats=await api('/api/admin/stats');shell()}).then(()=>{if(!$('.adm'))gate()})):gate();
+})();
+</script>
+</body>
+</html>
