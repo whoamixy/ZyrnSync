@@ -66,13 +66,21 @@ async def security_headers(request: Request, call_next):
 # ------------------------------ public -------------------------------------
 @app.get("/api/health")
 async def health():
-    try:
+    """200 only when the database and Redis answer within 3s each; never raises."""
+    checks: dict[str, str] = {}
+
+    async def db_check():
         async with engine.connect() as c:
             await c.exec_driver_sql("SELECT 1")
-        await get_redis().ping()
-    except Exception as e:  # noqa: BLE001
-        return JSONResponse({"ok": False, "error": type(e).__name__}, status_code=503)
-    return {"ok": True}
+
+    for name, fn in (("db", db_check), ("redis", lambda: get_redis().ping())):
+        try:
+            await asyncio.wait_for(fn(), timeout=3)
+            checks[name] = "ok"
+        except Exception as e:  # noqa: BLE001
+            checks[name] = type(e).__name__
+    ok = all(v == "ok" for v in checks.values())
+    return JSONResponse({"ok": ok, **checks}, status_code=200 if ok else 503)
 
 
 @app.get("/api/public-config")

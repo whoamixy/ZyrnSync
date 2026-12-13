@@ -29,7 +29,7 @@ class Runtime:
 
     async def start(self, role: str) -> None:
         self._validate(role)
-        await init_db()
+        await self._init_db_retry()
         await self._wait_redis()
         self.bot, self.dp, self.uploader = build_bot(), build_dispatcher(), load_uploader()
         if role in ("all", "worker"):
@@ -67,6 +67,19 @@ class Runtime:
             for p in problems:
                 log.error("CONFIG ERROR: %s", p)
             raise RuntimeError("invalid configuration: " + "; ".join(problems))
+
+    @staticmethod
+    async def _init_db_retry(attempts: int = 8) -> None:
+        for i in range(1, attempts + 1):
+            try:
+                await asyncio.wait_for(init_db(), timeout=30)  # create_all + additive migrations (idempotent)
+                return
+            except Exception as e:  # noqa: BLE001
+                log.error("Database not ready (%s: %s) [attempt %d/%d]; check DATABASE_URL",
+                          type(e).__name__, e, i, attempts)
+                if i == attempts:
+                    raise RuntimeError("Database unreachable: check DATABASE_URL") from e
+                await asyncio.sleep(min(2 * i, 10))
 
     @staticmethod
     async def _wait_redis(attempts: int = 10) -> None:

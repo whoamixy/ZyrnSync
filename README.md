@@ -35,6 +35,8 @@ Then in @BotFather: `/setdomain` → your domain, and set the menu button / Web 
 * Health: `/api/health`
 * Tables are created on startup (`init_db`). For evolving schemas, point Alembic at `app.models.Base`.
 
+See [docs/RAILWAY.md](docs/RAILWAY.md) for Railway (Postgres + Redis + webhook).
+
 Local dev without Docker: `pip install -r requirements.txt`, have `ffmpeg` + Redis installed, `python -m app.main`.
 Tests: `pip install pytest && pytest -q`.
 

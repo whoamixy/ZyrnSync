@@ -83,9 +83,24 @@ class Settings(BaseSettings):
         return self.max_upload_mb * 1024 * 1024
 
 
+def normalize_db_url(url: str) -> str:
+    """Railway/Heroku style URLs (postgres://, postgresql://) -> async drivers."""
+    url = url.strip()
+    for old, new in (("postgres://", "postgresql+asyncpg://"), ("postgresql://", "postgresql+asyncpg://"),
+                     ("sqlite://", "sqlite+aiosqlite://")):
+        if url.startswith(old):
+            return new + url[len(old):]
+    return url
+
+
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    s = Settings()
+    s.database_url = normalize_db_url(s.database_url)
+    s.public_base_url = s.public_base_url.strip().rstrip("/")
+    if not s.public_base_url.startswith(("http://", "https://")) and s.public_base_url:
+        s.public_base_url = "https://" + s.public_base_url  # Railway domains are often given bare
+    return s
 
 
 settings = get_settings()
