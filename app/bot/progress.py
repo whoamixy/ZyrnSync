@@ -11,7 +11,7 @@ from . import fmt
 
 
 def cancel_kb(job_id: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Cancel", callback_data=f"c:{job_id}")]])
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⏹️ Cancel", callback_data=f"c:{job_id}")]])
 
 
 def bar(done: int, total: int, width: int = 10) -> str:
