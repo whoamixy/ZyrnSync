@@ -9,6 +9,15 @@ from aiogram.enums import ParseMode
 from ..config import settings
 from . import handlers
 
+MENU_COMMANDS = [
+    ("start", "🚀 Launch Zynex"),
+    ("quality", "🎧 Audio Quality"),
+    ("cancel", "⏹️ Cancel Downloads"),
+    ("premium", "💎 Premium Plans"),
+    ("privacy", "🔐 Privacy Info"),
+    ("dmca", "©️ Copyright Support"),
+]
+
 ALLOWED_UPDATES = ["message", "callback_query", "pre_checkout_query"]
 
 

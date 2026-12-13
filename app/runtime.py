@@ -7,7 +7,8 @@ import os
 
 from aiogram import Bot, Dispatcher
 
-from .bot.factory import ALLOWED_UPDATES, build_bot, build_dispatcher
+from aiogram.types import BotCommand
+from .bot.factory import ALLOWED_UPDATES, MENU_COMMANDS, build_bot, build_dispatcher
 from .config import settings
 from .db import init_db
 from .media.uploader import Uploader, load_uploader
@@ -36,6 +37,11 @@ class Runtime:
         if settings.bot_token and role in ("all", "web"):
             me = await self.bot.get_me()  # fails the deploy on an invalid token instead of a silent dead bot
             log.info("bot authorised as @%s", me.username)
+            if role in ("all", "web"):
+                try:
+                    await self.bot.set_my_commands([BotCommand(command=c, description=d) for c, d in MENU_COMMANDS])
+                except Exception:
+                    log.exception("could not set the bot command menu")
         if role in ("all", "worker"):
             for i in range(settings.worker_concurrency):
                 self.tasks.append(asyncio.create_task(worker_loop(i, self.bot, self.uploader, sources)))
