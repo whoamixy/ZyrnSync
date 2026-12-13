@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 
 from aiogram import Bot, Dispatcher
 
@@ -32,6 +33,9 @@ class Runtime:
         await init_db()
         await self._wait_redis()
         self.bot, self.dp, self.uploader = build_bot(), build_dispatcher(), load_uploader()
+        if settings.bot_token and role in ("all", "web"):
+            me = await self.bot.get_me()  # fails the deploy on an invalid token instead of a silent dead bot
+            log.info("bot authorised as @%s", me.username)
         if role in ("all", "worker"):
             for i in range(settings.worker_concurrency):
                 self.tasks.append(asyncio.create_task(worker_loop(i, self.bot, self.uploader, sources)))
@@ -61,6 +65,11 @@ class Runtime:
                                 f"(got {settings.public_base_url!r})")
             if settings.webhook_secret == "change-me-webhook":
                 problems.append("USE_WEBHOOK=true needs WEBHOOK_SECRET set to a random string")
+        on_railway = bool(os.environ.get("RAILWAY_ENVIRONMENT"))
+        if on_railway and role in ("all", "web") and not settings.bot_token:
+            problems.append("BOT_TOKEN is required on Railway (get one from @BotFather)")
+        if on_railway and settings.database_url.startswith("sqlite"):
+            problems.append("DATABASE_URL is unset (SQLite is ephemeral on Railway); attach Postgres")
         if settings.redis_url.startswith("redis://localhost"):
             log.warning("REDIS_URL is the localhost default; on Railway set it to the Redis service URL")
         if problems:
@@ -83,13 +92,15 @@ class Runtime:
                 await asyncio.sleep(min(2 * i, 10))
 
     async def _poll(self) -> None:
-        try:
-            await self.dp.start_polling(self.bot, allowed_updates=ALLOWED_UPDATES, handle_signals=False)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001
-            log.exception("polling stopped (invalid BOT_TOKEN, or another instance is polling: "
-                          "409 Conflict). The web API stays up.")
+        while True:
+            try:
+                await self.dp.start_polling(self.bot, allowed_updates=ALLOWED_UPDATES, handle_signals=False)
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001
+                log.exception("polling crashed (409 Conflict if another instance polls); retrying in 10s")
+                await asyncio.sleep(10)
 
     async def stop(self) -> None:
         for t in self.tasks:
