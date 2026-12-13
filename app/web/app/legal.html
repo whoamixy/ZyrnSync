@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B0B0D">
+<title>ZyrnSync · Legal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@600;700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="lgl">
+  <header class="hd">
+    <button type="button" class="ic" id="back" aria-label="Back to the app"><svg class="i" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
+    <div class="ht"><b id="bn"></b><small>Legal &amp; contact</small></div>
+  </header>
+  <nav class="seg" id="tabs" role="tablist" style="--n:4" aria-label="Legal sections"></nav>
+  <main id="doc" aria-live="polite"></main>
+</div>
+<script src="app.js"></script>
+<script>
+(()=>{'use strict';
+const {esc,Cfg}=window.TMA,demo=new URLSearchParams(location.search).has('demo');
+const TABS=[['terms','Terms'],['privacy','Privacy'],['dmca','DMCA'],['contact','Contact']];
+let C=Cfg.getSync();
+const mail=e=>e?`<a href="mailto:${esc(e)}">${esc(e)}</a>`:'<em>not configured yet</em>';
+const tme=(h,l)=>h?`<a href="https://t.me/${encodeURIComponent(h.replace(/^@/,''))}" target="_blank" rel="noopener noreferrer">${esc(l||'@'+h.replace(/^@/,''))}</a>`:'<em>not configured yet</em>';
+const name=()=>esc(C.brand.name),op=()=>esc(C.operator||C.brand.name);
+const lic=()=>C.commercial_mode===true?' Only audio whose licence allows commercial use is delivered.':'';
+const gm=()=>C.gmail||C.support_email;
+const DOCS={
+terms:()=>`<h1>Terms of Use</h1><p class="up">Last updated December 12, 2026</p>
+<p>These terms govern your use of ${name()}, a Telegram bot and Mini App operated by ${op()} (“we”, “us”). By using it you agree to them.</p>
+<h2>What the service does</h2><p>${name()} finds and delivers audio from open and licensed sources (for example public-domain, Creative Commons and operator-licensed catalogues). Spotify and Apple Music links are used only to <em>identify</em> a track so it can be matched to a licensed copy; no audio is taken from those services and DRM is never bypassed.${lic()} What exists in a given quality depends on the source, so a track may be unavailable or delivered in a lower quality than you asked for.</p>
+<h2>Your responsibilities</h2><ul><li>Respect each track’s licence. Attribution and non-commercial or no-derivatives terms still apply to you after download.</li><li>Don’t resell or mass-redistribute downloaded files.</li><li>Don’t abuse the service: no automated bulk requests and no attempts to bypass limits or Premium.</li></ul>
+<h2>Premium</h2><p>Premium raises daily limits and unlocks Lossless and Hi-Fi quality. It is paid with Telegram Stars. Refund requests go through Telegram’s payment support or ${mail(gm())}.</p>
+<h2>Suspension</h2><p>We may limit or suspend accounts that break these terms or that receive valid copyright complaints.</p>
+<h2>No warranty</h2><p>The service is provided “as is”. We can’t guarantee that any particular song is available, or uninterrupted access.</p>
+<h2>Changes and contact</h2><p>We may update these terms; the date above changes when we do. Questions: ${mail(gm())}.</p>`,
+privacy:()=>`<h1>Privacy Policy</h1><p class="up">Last updated December 12, 2026</p>
+<p>This policy explains what ${op()} stores when you use ${name()} and why.</p>
+<h2>What we collect</h2><ul><li><b>Telegram basics:</b> your numeric user ID, username and display name, as provided by Telegram.</li><li><b>Your settings:</b> quality, delivery, caption, source and language preferences.</li><li><b>Plan and usage:</b> whether Premium is active and how many downloads you made today.</li><li><b>Requests:</b> the links or search text you send, used to find tracks, and the Telegram file IDs of tracks we delivered (cached so repeats are instant).</li></ul>
+<h2>What we don’t collect</h2><p>We never see your payment details; Premium is paid through Telegram Stars. We don’t read your other chats, sell personal data or use it for advertising.</p>
+<h2>In your browser</h2><p>The Mini App keeps unsaved edits in session storage. If the operator customised contact details, they are kept in local storage on this device.</p>
+<h2>Retention and deletion</h2><p>We keep account data while your account is active. To request a copy or deletion, write to ${mail(C.privacy_email||gm())} with your Telegram user ID.</p>`,
+dmca:()=>`<h1>Copyright &amp; DMCA</h1><p class="up">Last updated December 12, 2026</p>
+<p>${op()} operates ${name()}, which only delivers audio whose licence permits it, and responds to valid notices of alleged infringement.</p>
+<h2>Send a takedown notice</h2><p>${C.dmca_email||gm()?'Email '+mail(C.dmca_email||gm()):'Use a channel listed under Contact'} with:</p>
+<ul><li>Your name, address, phone number and email.</li><li>A description of the copyrighted work you say was infringed.</li><li>The track link, Telegram message or file name you want reviewed.</li><li>A statement that you have a good-faith belief the use is not authorised by the owner, its agent or the law.</li><li>A statement, under penalty of perjury, that the notice is accurate and that you are the owner or authorised to act for the owner.</li><li>Your physical or electronic signature.</li></ul>
+<h2>What happens next</h2><p>We review each complete notice, remove the track and its cached copy where appropriate, and may restrict repeat infringers. If you believe content was removed by mistake, reply with a counter-notice at the same address.</p>`,
+contact:()=>`<h1>Contact</h1><p class="up">${op()}</p><p>Pick the channel that fits your question. We usually reply within two working days.</p>
+<div class="card" style="margin-top:20px">
+${[['Support on Telegram',C.handles.telegram?tme(C.handles.telegram):''],['Support email',gm()?mail(gm()):''],['Donate',C.handles.donate?tme(C.handles.donate):''],['Bot',C.handles.bot?tme(C.handles.bot):''],['Copyright (DMCA)',C.dmca_email?mail(C.dmca_email):''],['Privacy requests',C.privacy_email?mail(C.privacy_email):'']].filter(r=>r[1]).map(r=>`<div class="row"><span class="rl">${r[0]}</span><span class="rv" style="font-family:var(--sans);font-size:15px">${r[1]}</span></div>`).join('')||'<div class="row"><span class="rl" style="color:var(--mute)">No contact details have been added yet.</span></div>'}</div>`};
+function view(){const h=(location.hash||'#terms').slice(1),k=DOCS[h]?h:'terms',i=TABS.findIndex(t=>t[0]===k);
+  $('#tabs').style.setProperty('--k',i);
+  $('#tabs').innerHTML=TABS.map(t=>`<button type="button" role="tab" data-t="${t[0]}" aria-selected="${t[0]===k}">${t[1]}</button>`).join('');
+  $('#doc').innerHTML=DOCS[k]();document.title=TABS[i][1]+' · '+C.brand.name;$('#bn').textContent=(C.brand.name+' '+C.brand.suffix).trim();}
+function $(s){return document.querySelector(s)}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){location.hash=b.dataset.t;window.scrollTo(0,0)}});
+$('#back').addEventListener('click',()=>{history.length>1&&document.referrer?history.back():location.href='./'+(demo?'?demo=1':'')});
+addEventListener('hashchange',view);
+addEventListener('storage',e=>{if(e.key==='tma.config.v1'){C=Cfg.getSync();view()}});
+view();Cfg.get(demo).then(c=>{C=c;view()}).catch(()=>{});
+})();
+</script>
+</body>
+</html>
